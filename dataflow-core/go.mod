@@ -1,4 +1,4 @@
-module github.com/jitsucom/bulker/bulkerlib
+module github.com/dataflow-platform/dataflow-core
 
 go 1.24
 

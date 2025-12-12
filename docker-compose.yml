@@ -1,0 +1,265 @@
+version: '3.8'
+
+services:
+  # Infrastructure Services
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    hostname: zookeeper
+    container_name: dataflow-zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    hostname: kafka
+    container_name: dataflow-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9101:9101"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: localhost
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: dataflow-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: dataflow
+      POSTGRES_USER: dataflow
+      POSTGRES_PASSWORD: dataflow123
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: dataflow-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # DataFlow Platform Services
+  gateway:
+    build:
+      context: .
+      dockerfile: all.Dockerfile
+      target: gateway
+      args:
+        VERSION: dev
+        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+    container_name: dataflow-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      # Gateway Configuration
+      GATEWAY_HTTP_PORT: 8080
+      GATEWAY_AUTH_TOKENS: "dev-token-123"
+      
+      # Kafka Configuration
+      DATAFLOW_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DATAFLOW_KAFKA_TOPIC_PREFIX: dataflow
+      
+      # Database Configuration
+      GATEWAY_DATABASE_URL: postgresql://dataflow:dataflow123@postgres:5432/dataflow
+      
+      # Redis Configuration
+      GATEWAY_REDIS_URL: redis://redis:6379
+      
+      # Logging
+      GATEWAY_LOG_LEVEL: info
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  dataflow-app:
+    build:
+      context: .
+      dockerfile: all.Dockerfile
+      target: dataflow-app
+      args:
+        VERSION: dev
+        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+    container_name: dataflow-app
+    ports:
+      - "3042:3042"
+    environment:
+      # DataFlow App Configuration
+      DATAFLOW_HTTP_PORT: 3042
+      DATAFLOW_INSTANCE_ID: dataflow-app-1
+      
+      # Kafka Configuration
+      DATAFLOW_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DATAFLOW_KAFKA_TOPIC_PREFIX: dataflow
+      
+      # Database Configuration
+      DATAFLOW_DATABASE_URL: postgresql://dataflow:dataflow123@postgres:5432/dataflow
+      
+      # Processing Configuration
+      DATAFLOW_BATCH_SIZE: 1000
+      DATAFLOW_BATCH_TIMEOUT: 30s
+      DATAFLOW_WORKER_CONCURRENCY: 5
+      
+      # Logging
+      DATAFLOW_LOG_LEVEL: info
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3042/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  config-manager:
+    build:
+      context: .
+      dockerfile: all.Dockerfile
+      target: config-manager
+      args:
+        VERSION: dev
+        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+    container_name: dataflow-config-manager
+    ports:
+      - "3045:3045"
+    environment:
+      # Config Manager Configuration
+      DATAFLOW_CONFIG_HTTP_PORT: 3045
+      DATAFLOW_CONFIG_AUTH_TOKENS: "admin-token-456"
+      
+      # Database Configuration
+      DATAFLOW_CONFIG_DATABASE_URL: postgresql://dataflow:dataflow123@postgres:5432/dataflow
+      
+      # Logging
+      DATAFLOW_CONFIG_LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3045/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  admin:
+    build:
+      context: .
+      dockerfile: all.Dockerfile
+      target: admin
+      args:
+        VERSION: dev
+        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+    container_name: dataflow-admin
+    ports:
+      - "3046:3046"
+    environment:
+      # Admin Configuration
+      DATAFLOW_ADMIN_HTTP_PORT: 3046
+      DATAFLOW_ADMIN_AUTH_TOKENS: "admin-token-789"
+      
+      # Database Configuration
+      DATAFLOW_ADMIN_DATABASE_URL: postgresql://dataflow:dataflow123@postgres:5432/dataflow
+      
+      # Kafka Configuration
+      DATAFLOW_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      
+      # Logging
+      DATAFLOW_ADMIN_LOG_LEVEL: info
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3046/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Monitoring Services
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: dataflow-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: dataflow-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+
+volumes:
+  zookeeper-data:
+  zookeeper-logs:
+  kafka-data:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  default:
+    name: dataflow-network

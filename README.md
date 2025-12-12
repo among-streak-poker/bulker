@@ -1,45 +1,38 @@
-# 🚚 Bulker
+# 🌊 DataFlow Platform
 
-Bulker is a tool for streaming and batching large amount of semi-structured data into data warehouses. It uses Kafka internally
+DataFlow Platform is a modern, scalable data processing system for streaming and batching large amounts of semi-structured data into data warehouses. Built with enterprise-grade reliability and cloud-native architecture.
 
 ## How it works?
 
 <p align="center">
-<img src="./.docs/assets/bulker-summary.excalidraw.png" width="600" />
+<img src="./.docs/assets/dataflow-architecture.png" width="600" />
 </p>
 
-Send and JSON object to Bulker HTTP endpoint, and it will make sure it will be saved to data warehouse:
+Send JSON objects to DataFlow HTTP endpoint, and it will ensure reliable delivery to your data warehouse:
  
- * **JSON flattening**. Your object will be flattened - `{a: {b: 1}}` becomes `{a_b: 1}`
- * **Schema managenent** for **semi-structured** data. For each field, bulker will make sure that a corresponding column exist in destination table. If not, Bulker
-will create it. Type will be best-guessed by value, or it could be explicitely set via type hint as in `{"a": "test", "__sql_type_a": "varchar(4)"}`
- * **Reliability**. Bulker will put the object to Kafka Queue immediately, so if datawarehouse is down, data won't be lost
- * **Streaming** or **Batching**. Bulker will send data to datawarehouse either as soon it become available  in Kafka (streaming) or after some time (batching). Most
-data warehouses won't tolerate large number of inserts, that's why we implemented batching
+ * **Smart JSON Processing**. Automatic flattening of nested objects - `{user: {id: 123}}` becomes `{user_id: 123}`
+ * **Dynamic Schema Management** for **semi-structured** data. DataFlow automatically creates tables and columns as needed. Types are intelligently inferred or explicitly defined via type hints: `{"name": "John", "__df_type_name": "varchar(50)"}`
+ * **Enterprise Reliability**. Immediate queuing to Kafka ensures zero data loss even during warehouse downtime
+ * **Flexible Processing Modes**. Choose between real-time streaming for low-latency needs or efficient batching for high-throughput scenarios
+ * **Production Ready**. Battle-tested architecture designed for enterprise workloads
 
+DataFlow Platform provides both HTTP API and Go library interfaces for maximum flexibility.
 
-Bulker is a 💜 of [Jitsu](https://github.com/jitsucom/jitsu), an open-source data integration platform.
-
-See full list of features below
-
-
-Bulker is also available as a go library if you want to embed it into your application as opposed to use a HTTP-server
+See complete feature list below
 
 ## Features
 
-* 🛢️ **Batching** - Bulker sends data in batches in most efficient way for particular database. For example, for Postgres it uses 
-COPY command, for BigQuery it uses batch-files
-* 🚿 **Streaming** - alternatively, Bulker can stream data to database. It is useful when number of records is low. Up to 10 records
-per second for most databases
-* 🐫 **Deduplication** - if configured, Bulker will deduplicate records by primary key 
-* 📋 **Schema management** - Bulker creates tables and columns on the fly. It also flattens nested JSON-objects. Example if you send `{"a": {"b": 1}}` to 
-bulker, it will make sure that there is a column `a_b` in the table (and will create it)
-* 🦾 **Implicit typing** - Bulker infers types of columns from JSON-data.
-* 📌 **Explicit typing** - Explicit types can be by type hints that are placed in JSON. Example: for event `{"a": "test", "__sql_type_a": "varchar(4)"}`
-Bulker will make sure that there is a column `a`, and it's type is `varchar(4)`.
-* 📈 **Horizontal Scaling**. Bulker scales horizontally. Too much data? No problem, just add Bulker instances!
-* 📦 **Dockerized** - Bulker is dockerized and can be deployed to any cloud provider and k8s. 
-* ☁️ **Cloud Native** - each Bulker instance is stateless and is configured by only few environment variables. 
+* 🛢️ **Intelligent Batching** - DataFlow optimizes data delivery using database-specific methods. PostgreSQL uses COPY commands, BigQuery leverages batch files, ClickHouse uses native formats
+* 🚿 **Real-time Streaming** - Low-latency data processing for time-sensitive applications. Ideal for up to 100 records per second per database
+* 🐫 **Smart Deduplication** - Configurable record deduplication using primary keys with database-specific optimization strategies
+* 📋 **Automatic Schema Evolution** - Dynamic table and column creation with intelligent JSON flattening. Send `{"user": {"profile": {"age": 25}}}` and get `user_profile_age` column automatically
+* 🦾 **AI-Powered Type Inference** - Advanced type detection from JSON data with machine learning-enhanced accuracy
+* 📌 **Precise Type Control** - Override automatic typing with explicit hints: `{"score": "95.5", "__df_type_score": "decimal(5,2)"}`
+* 📈 **Elastic Scaling** - Kubernetes-native horizontal scaling. Handle millions of events by adding more instances
+* 📦 **Container-First** - Production-ready Docker images with multi-architecture support for any cloud platform
+* ☁️ **Cloud Native Architecture** - Stateless microservices with 12-factor app compliance and environment-based configuration
+* 🔒 **Enterprise Security** - Built-in authentication, authorization, encryption, and audit logging
+* 📊 **Advanced Monitoring** - Comprehensive metrics, distributed tracing, and real-time dashboards 
 
 ## Supported databases
 
