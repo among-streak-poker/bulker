@@ -2,16 +2,16 @@ go 1.24
 
 use (
 	./admin
-	./bulkerapp
-	./bulkerlib
-	./config-keeper
+	./dataflow-app
+	./dataflow-core
+	./config-manager
 	./connectors/airbytecdk
 	./connectors/firebase
 	./eventslog
-	./ingest
+	./gateway
 	./ingress-manager
-	./jitsubase
-	./kafkabase
+	./dataflow-base
+	./messaging
 	./reprocessing-worker
 	./sync-controller
 	./sync-sidecar

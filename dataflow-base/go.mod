@@ -1,4 +1,4 @@
-module github.com/jitsucom/bulker/jitsubase
+module github.com/dataflow-platform/dataflow-base
 
 go 1.24
 
